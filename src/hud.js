@@ -27,6 +27,17 @@ export function text(x, str, px, py, { font, color = INK, w = 1e4, lh = 1.25, al
   const size = parseFloat(font.match(/([\d.]+)px/)[1]), lines = wrap(x, str, w).slice(0, max);
   lines.forEach((l, i) => x.fillText(l, px, py + i * size * lh)); return py + lines.length * size * lh;
 }
+// Largest font at which the text fits the box in `rows` lines; draws it and returns the next baseline.
+export function para(x, str, px, py, w, { font = body, size = 26, min = 15, rows = 2, color = INK, lh = 1.18, align } = {}) {
+  let s = size; for (; s > min; s--) { x.font = font(s); const l = wrap(x, str, w); if (l.length <= rows && l.every((k) => x.measureText(k).width <= w)) break; }
+  return text(x, str, px, py + s, { font: font(s), color, w, lh, align });
+}
+// Words of an answer, wrong ones red and underlined.
+export function marks(x, list, px, py, w, size = 19) {
+  x.font = body(size, 700); x.textAlign = 'left'; let cx = px; const gap = x.measureText(' ').width, lh = size * 1.35;
+  for (const m of list) { const mw = x.measureText(m.text).width; if (cx + mw > px + w && cx > px) { cx = px; py += lh; } x.fillStyle = m.ok ? (m.level === 1 || m.level === 2 ? '#8a5a00' : '#23703a') : '#b3261e'; x.fillText(m.text, cx, py); if (!m.ok) x.fillRect(cx, py + 4, mw, 2); cx += mw + gap; }
+  return py + lh;
+}
 export function fit(x, str, fontOf, size, w, min = 18) { do x.font = fontOf(size); while (x.measureText(str).width > w && --size > min); return fontOf(size); }
 
 export class Hud {
@@ -89,21 +100,29 @@ export class Hud {
     if (o.icon) { const i = o.icon(); i.position.set(0, 13, 26); it.g.add(i); it.icon = i; }
     const el = document.createElement('button'); el.type = 'button'; el.textContent = o.aria ?? o.label; el.setAttribute('aria-label', o.aria ?? o.label); el.onclick = o.onClick; this.place(it, el); return it;
   }
-  field(o) {
+  field(o) { // multi-line: Enter submits
     const it = this.item({ key: o.label, z: 4, ...o }); this.body(it, { color: '#ffffff', depth: 5, radius: 12 });
-    const el = document.createElement('input'); Object.assign(el, { value: o.value ?? '', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, maxLength: 60, enterKeyHint: o.enter ?? 'done' }); el.setAttribute('autocorrect', 'off'); el.setAttribute('aria-label', o.label); if (o.lang) el.lang = o.lang;
+    const el = document.createElement('textarea'), LH = 28; Object.assign(el, { value: o.value ?? '', autocomplete: 'off', autocapitalize: 'sentences', spellcheck: false, maxLength: 160, enterKeyHint: o.enter ?? 'done' }); el.setAttribute('autocorrect', 'off'); el.setAttribute('aria-label', o.label); if (o.lang) el.lang = o.lang;
     this.place(it, el);
     this.face(it, (x, w, h) => {
-      const on = document.activeElement === el; x.strokeStyle = on ? BLUE : '#a9a78f'; x.lineWidth = on ? 3 : 1.5; x.beginPath(); x.roundRect(3, 3, w - 6, h - 6, 11); x.stroke();
-      const v = el.value; x.save(); x.beginPath(); x.rect(12, 0, w - 24, h); x.clip();
-      if (!v) text(x, o.placeholder ?? '', 16, h / 2 + 7, { font: body(20), color: '#6b7393' });
-      x.font = body(22, 700); const a = el.selectionStart ?? v.length, b = el.selectionEnd ?? a, ca = x.measureText(v.slice(0, a)).width, cb = x.measureText(v.slice(0, b)).width, off = Math.min(0, w - 36 - cb);
-      if (on && a !== b) { x.fillStyle = '#c3d2ff'; x.fillRect(16 + off + ca, h / 2 - 14, cb - ca, 28); }
-      if (v) text(x, v, 16 + off, h / 2 + 7, { font: body(22, 700) });
-      if (on && a === b && (this.t * 1.7) % 2 < 1.3) { x.fillStyle = BLUE; x.fillRect(16 + off + ca, h / 2 - 13, 2.5, 26); } x.restore();
+      const on = document.activeElement === el, v = el.value, rows = Math.max(1, Math.floor((h - 12) / LH)), top = rows > 1 ? 12 : (h - LH) / 2; x.strokeStyle = on ? BLUE : '#a9a78f'; x.lineWidth = on ? 3 : 1.5; x.beginPath(); x.roundRect(3, 3, w - 6, h - 6, 11); x.stroke();
+      if (!v) text(x, o.placeholder ?? '', 16, top + 21, { font: body(20), color: '#6b7393', w: w - 32, lh: 1.4 });
+      x.font = body(22, 700); x.textAlign = 'left'; x.fillStyle = INK;
+      // Wrap like the native textarea, remembering where each line starts.
+      const lines = []; let from = 0, brk = -1;
+      for (let i = 0; i < v.length; i++) { if (v[i] === ' ') brk = i + 1; if (v[i] !== ' ' && x.measureText(v.slice(from, i + 1)).width > w - 32) { const cut = brk > from ? brk : i; lines.push([from, cut]); from = cut; brk = -1; } }
+      lines.push([from, v.length]);
+      const s = el.selectionStart ?? v.length, e = el.selectionEnd ?? s, last = lines.length - 1, line = lines.findIndex(([, to], i) => e < to || i === last), skip = Math.max(0, line - rows + 1);
+      x.save(); x.beginPath(); x.rect(8, 4, w - 16, h - 8); x.clip();
+      lines.forEach(([a, b], i) => {
+        const y = top + (i - skip) * LH, at = (k) => 16 + x.measureText(v.slice(a, k)).width;
+        if (on && s !== e && s < b && e > a) { x.fillStyle = '#c3d2ff'; x.fillRect(at(Math.max(a, s)), y, at(Math.min(b, e)) - at(Math.max(a, s)), LH); }
+        x.fillStyle = INK; x.fillText(v.slice(a, b), 16, y + 21);
+        if (on && s === e && i === line && (this.t * 1.7) % 2 < 1.3) { x.fillStyle = BLUE; x.fillRect(at(s), y + 1, 2.5, 25); }
+      }); x.restore();
     });
     const f = el.onfocus, bl = el.onblur; el.onfocus = () => { f(); it.redraw(); }; el.onblur = () => { bl(); it.redraw(); };
-    for (const e of ['input', 'keyup', 'pointerup', 'select']) el.addEventListener(e, () => { o.onInput?.(el.value); it.redraw(); });
+    for (const e of ['input', 'keyup', 'pointerup', 'select']) el.addEventListener(e, () => { if (/\n/.test(el.value)) el.value = el.value.replace(/\s*\n\s*/g, ' '); o.onInput?.(el.value); it.redraw(); });
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); o.onEnter?.(el.value); } });
     it.isField = true; return it;
   }
@@ -151,10 +170,4 @@ export const icons = {
     const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.LatheGeometry(p, 24), M('#3f9be8', { roughness: 0.12, side: THREE.DoubleSide }))); return g;
   },
   ring() { const g = new THREE.Group(), t = mesh(new THREE.TorusGeometry(13, 2.6, 10, 36), M('#4c6fd8')); t.rotation.x = -1.05; g.add(t, mesh(new THREE.SphereGeometry(5, 16, 12), M('#ffb917', { emissive: '#ff9a00', emissiveIntensity: 0.3 }), 0, -6, 11)); return g; },
-  note(on) {
-    const m = M(on ? '#ef6f9f' : '#a39d92'), g = new THREE.Group();
-    for (const s of [-1, 1]) { const h = mesh(new THREE.SphereGeometry(4.8, 14, 10), m, s * 8 - 2, -9 + s * 1.5); h.scale.set(1.2, 0.9, 0.8); g.add(h, mesh(new THREE.BoxGeometry(2, 21, 2), m, s * 8 + 2.4, 1.5 + s * 1.5)); }
-    const b = mesh(new THREE.BoxGeometry(18, 4.5, 2.4), m, 2.4, 12); b.rotation.z = 0.18; g.add(b);
-    if (!on) { const x = mesh(new THREE.BoxGeometry(36, 3, 3), M('#c2452f'), 0, 0, 7); x.rotation.z = -0.75; g.add(x); } return g;
-  },
 };

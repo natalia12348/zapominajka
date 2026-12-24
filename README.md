@@ -1,16 +1,17 @@
 # Zapominajka
 
-A memory garden in full 3D. Every word you want to remember grows into a plant that wilts as you forget it.
+A Spanish-writing garden in full 3D. You read a sentence in English and write it in Spanish. Every sentence is a plant that wilts as you forget it.
 
 **Live:** https://zapominajka.vercel.app
 
-- **Words are DNA.** Vowels bloom, consonants grow leaves, so every answer has its own shape and melody.
-- **Wilting is a real estimate.** A forgetting curve drives each plant. Recall the word to water it and the next interval gets longer.
+- **10,000 sets, 30,000 sentences.** 500 everyday actions in 25 themes and three levels, combined with 21 grammar patterns. Verb forms were compared with reference conjugation tables.
+- **Ten species, one per kind of grammar.** Sunflowers grow from the future, forget-me-nots from the past, cacti from duties. Each species has its own watering rhythm.
+- **Three plants a day at most.** The scheduler spreads repetitions so no day asks for more.
+- **Whole sentences, checked word by word.** Synonyms and other word orders are accepted, missing accents are pointed out, wrong words turn red.
 - **Time ring.** Turn the stone ring to see what you will forget over the next 60 days.
-- **Type or speak** the answer. Buds start pink and turn blue as memories settle, like real forget-me-nots.
 - The interface is 3D too, backed by native controls for keyboard and touch.
 
-Cards are stored in the browser (localStorage). Voice input uses the browser's speech recognition, which may send audio to the browser vendor.
+Sentences are stored in the browser (localStorage).
 
 ## Run
 

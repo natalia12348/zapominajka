@@ -187,17 +187,25 @@ export class World {
     this.points.geometry.attributes.color.needsUpdate = true;
   }
 
-  setPlants(list) { // [{id, word}]
+  setPlants(list) { // [{id, kind, sentence}]
     const ids = new Set(list.map((l) => l.id));
     for (const [id, p] of this.plants) if (!ids.has(id)) { p.target.grow = -0.02; this.leaving.push(p); this.plants.delete(id); }
     const gap = Math.min(2.05, 9 / Math.sqrt(list.length + 2.2));
-    list.forEach(({ id, word }, i) => {
+    list.forEach(({ id, kind, sentence }, i) => {
       let p = this.plants.get(id);
       const r = gap * Math.sqrt(i + 2.2), a = i * 2.39996, x = Math.sin(a) * r, z = Math.cos(a) * r;
-      if (!p) { p = new Plant(word, this.shared); p.id = id; this.plants.set(id, p); this.scene.add(p.group); }
+      if (!p) { p = new Plant(kind, sentence, this.shared); p.id = id; this.plants.set(id, p); this.scene.add(p.group); }
       p.group.position.set(x, ground(x, z), z);
       p.mesh.rotation.y = a - Math.PI / 2 + (p.tint - 0.5) * 0.9; // blooms face outward, toward the visitor
     });
+  }
+
+  // A water drop floats over every plant that is waiting today.
+  setThirsty(ids) {
+    this.dropGeo ??= (() => { const p = []; for (let i = 0; i <= 16; i++) { const t = i / 16 * Math.PI; p.push(new THREE.Vector2(0.17 * Math.sin(t) * Math.sin(t / 2) ** 1.4 + 0.001, 0.23 * Math.cos(t))); } return new THREE.LatheGeometry(p, 20); })();
+    this.dropMat ??= new THREE.MeshStandardMaterial({ color: '#2f9df4', emissive: '#1f7fe0', emissiveIntensity: 0.55, roughness: 0.12, side: THREE.DoubleSide });
+    for (const d of this.drops) d.removeFromParent();
+    this.drops = ids.map((id) => { const m = new THREE.Mesh(this.dropGeo, this.dropMat); m.userData.plant = this.plants.get(id); this.scene.add(m); return m; }).filter((m) => m.userData.plant || (m.removeFromParent(), false));
   }
 
   resize() {
@@ -245,8 +253,8 @@ export class World {
     const s = this.skyU.uSun.value.set(Math.cos(a) * 0.8, e, 0.55).normalize();
     const moon = e < 0.02; // low moon-side key light at night
     this.sun.position.copy(moon ? new THREE.Vector3(-0.45, 0.8, 0.4) : new THREE.Vector3(s.x, Math.max(s.y, 0.22), s.z)).multiplyScalar(32);
-    this.sun.color.copy(moon ? C('#9db4ff') : mix('#ffa869', '#fff3dc', day)); this.sun.intensity = moon ? 1.5 * night + 0.3 : 1 + 2.5 * day;
-    this.hemi.color.copy(mix('#7f95e8', '#dbe9ff', day)); this.hemi.groundColor.set(day > 0.5 ? '#8a8f55' : '#4a4a6e'); this.hemi.intensity = lerp(1.15, 1.5, day);
+    this.sun.color.copy(moon ? C('#9db4ff') : mix('#ffa869', '#fff3dc', day)); this.sun.intensity = moon ? 1.2 + 0.6 * night : 1 + 2.5 * day;
+    this.hemi.color.copy(mix('#7f95e8', '#dbe9ff', day)); this.hemi.groundColor.set(day > 0.5 ? '#8a8f55' : '#4a4a6e'); this.hemi.intensity = lerp(1.15, 1.5, day) + dusk * 0.5;
     this.shared.uGlow.value = 0.2 + night * 0.6; this.bloom.strength = 0.12 + night * 0.4;
   }
 
@@ -264,6 +272,7 @@ export class World {
     if (this.timeMode) this.ringAz = v.az;
     this.ringG.rotation.y = rot;
     this.ball.position.set(Math.sin(this.ringAz) * (RING - 0.35), -0.05 + (this.timeMode ? 0.08 * Math.sin(this.shared.uTime.value * 3) : 0), Math.cos(this.ringAz) * (RING - 0.35));
+    this.drops.forEach((m, i) => { const p = m.userData.plant; p.head(m.position); m.position.y = p.group.position.y + p.height * Math.max(0.35, p.u.uGrow.value) + 0.55 + (this.reduced ? 0 : Math.sin(this.shared.uTime.value * 2 + i) * 0.08); m.rotation.y = this.shared.uTime.value; m.visible = !p.part; });
     this.parts.forEach((q, i) => {
       if (q.life > 0) {
         q.life -= dt; q.v.y -= q.g * dt; q.p.addScaledVector(q.v, dt);
