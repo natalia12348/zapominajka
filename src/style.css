@@ -1,0 +1,9 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #3f7fe6; overscroll-behavior: none; }
+#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#c.over { cursor: pointer; }
+#c:active { cursor: grabbing; }
+/* Native controls lie invisibly over their 3D bodies: real focus, touch and keyboard. */
+#dom > * { position: fixed; margin: 0; padding: 0 16px; border: 0; background: none; opacity: 0; font: 20px sans-serif; box-sizing: border-box; cursor: pointer; touch-action: manipulation; }
+#dom > input { cursor: text; }
+#dom > .sr, .sr { position: fixed; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.fail { position: fixed; inset: 0; display: grid; place-content: center; margin: 0; padding: 24px; color: #fff; font: 20px/1.5 sans-serif; text-align: center; }
